@@ -80,7 +80,7 @@ var tokeniseCommand = grammar.SimpleTokeniser([]grammar.TokenDef{
 	{
 		Mode: "cmd",
 		Name: "redirect",
-		Ptn:  `\d?>>|\d?>&?|&>>?|<`,
+		Ptn:  `\d?>>|\d?>&?|<`,
 	},
 	{
 		Mode: "cmd",
@@ -109,9 +109,12 @@ var tokeniseCommand = grammar.SimpleTokeniser([]grammar.TokenDef{
 		Ptn:  `(?:if|then|elif|else|fi|while|do|done|function)\b`,
 	},
 	{
+		// The longest match wins, so a literal must not contain characters
+		// that belong to other tokens (e.g. "=", or "a=1" would be a literal).
+		// A "=" is a literal by itself, so "--foo=bar" is made of 3 literals.
 		Mode: "cmd",
 		Name: "lit",
-		Ptn:  `(?:[^\\"\s();&\$|}]|\\.)+`,
+		Ptn:  `(?:[^\\"'\s();&$|<>={}]|\\.)(?:[^\\"'\s();&$|<>=}]|\\.)*|=`,
 	},
 	//
 	// String
