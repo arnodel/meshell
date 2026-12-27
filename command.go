@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
+	"syscall"
 )
 
 type StdStreams struct {
@@ -13,8 +15,13 @@ type StdStreams struct {
 	Out, Err io.Writer
 }
 
+// A Command can be run in a shell.  If it can't be started, StartJob reports it to
+// the error stream and returns a job that has already failed.
+//
+// The job may use the shell until its Wait method returns, so commands that run at
+// the same time must be given different shells (see SubshellCommand).
 type Command interface {
-	StartJob(*Shell, StdStreams) (RunningJob, error)
+	StartJob(*Shell, StdStreams) RunningJob
 	// String() string
 }
 
@@ -26,25 +33,28 @@ type RunningJob interface {
 
 type JobOutcome struct {
 	ExitCode int
-	Err      error
-}
-
-func (r JobOutcome) Error() string {
-	if r.Err != nil {
-		return fmt.Sprintf("code %d: %s", r.ExitCode, r.Err)
-	}
-	return fmt.Sprintf("code %d", r.ExitCode)
 }
 
 func (r JobOutcome) Success() bool {
 	return r.ExitCode == 0
 }
 
-func errorOutcome(err error) JobOutcome {
-	return JobOutcome{
-		ExitCode: 1,
-		Err:      err,
+// failedJob reports the error and returns a finished job with the exit code.
+func failedJob(std StdStreams, code int, err error) RunningJob {
+	fmt.Fprintf(std.Err, "meshell: %s\n", err)
+	return &ImmediateRunningJob{name: "failed", outcome: JobOutcome{ExitCode: code}}
+}
+
+// commandNotStarted returns a failed job for an external command.
+func commandNotStarted(std StdStreams, name string, err error) RunningJob {
+	code := 126
+	if errors.Is(err, exec.ErrNotFound) {
+		code = 127
+		err = errors.New("command not found")
+	} else if errors.Is(err, fs.ErrNotExist) {
+		code = 127
 	}
+	return failedJob(std, code, fmt.Errorf("%s: %w", name, withoutPath(err)))
 }
 
 type AssignDef struct {
@@ -64,27 +74,27 @@ type SimpleCommand struct {
 
 var _ Command = (*SimpleCommand)(nil)
 
-func (d *SimpleCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
+func (d *SimpleCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
 	var env []string
 	if len(d.Assigns) > 0 {
 		env = os.Environ()
 		for _, varDef := range d.Assigns {
 			val, err := varDef.Val.Value(sh, std)
 			if err != nil {
-				return nil, err
+				return failedJob(std, 1, err)
 			}
 			env = append(env, fmt.Sprintf("%s=%s", varDef.Name, val))
 		}
 	}
 	cmdName, err := d.CmdName.Value(sh, std)
 	if err != nil {
-		return nil, err
+		return failedJob(std, 1, err)
 	}
 	var args []string
 	for _, valDef := range d.Args {
 		chunk, err := valDef.Values(sh, std)
 		if err != nil {
-			return nil, err
+			return failedJob(std, 1, err)
 		}
 		args = append(args, chunk...)
 	}
@@ -92,11 +102,15 @@ func (d *SimpleCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) 
 		return CallFunction(sh, std, cmd, cmdName, args)
 	}
 	if f := builtins[cmdName]; f != nil {
-		return f(sh, std, args)
+		code, err := f(sh, args)
+		if err != nil {
+			return failedJob(std, 1, fmt.Errorf("%s: %w", cmdName, err))
+		}
+		return &ImmediateRunningJob{name: cmdName, outcome: JobOutcome{ExitCode: code}}
 	}
 	cmdPath, err := LookPath(sh.GetVar("PATH"), sh.GetCwd(), cmdName)
 	if err != nil {
-		return nil, err
+		return commandNotStarted(std, cmdName, err)
 	}
 	cmd := exec.Command(cmdPath, args...)
 	cmd.Dir = sh.GetCwd()
@@ -106,9 +120,9 @@ func (d *SimpleCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) 
 	cmd.Env = env
 	err = cmd.Start()
 	if err != nil {
-		return nil, err
+		return commandNotStarted(std, cmdName, err)
 	}
-	return &ExecJob{cmd: cmd}, nil
+	return &ExecJob{cmd: cmd}
 }
 
 type ExecJob struct {
@@ -119,12 +133,15 @@ var _ RunningJob = (*ExecJob)(nil)
 
 func (j *ExecJob) Wait() JobOutcome {
 	err := j.cmd.Wait()
-	if err != nil {
-		return errorOutcome(err)
+	status, ok := j.cmd.ProcessState.Sys().(syscall.WaitStatus)
+	if ok && status.Signaled() {
+		return JobOutcome{ExitCode: 128 + int(status.Signal())}
 	}
-	return JobOutcome{
-		ExitCode: j.cmd.ProcessState.ExitCode(),
+	code := j.cmd.ProcessState.ExitCode()
+	if err != nil && code == 0 {
+		code = 1
 	}
+	return JobOutcome{ExitCode: code}
 }
 
 func (j *ExecJob) Signal(sig os.Signal) {
@@ -141,15 +158,20 @@ type SetVarsCommand struct {
 
 var _ Command = (*SetVarsCommand)(nil)
 
-func (d *SetVarsCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
+// The exit code is that of the last command substitution, if there is one.
+func (d *SetVarsCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
+	sh.substitutionExitCode = 0
 	for _, varDef := range d.Assigns {
 		val, err := varDef.Val.Value(sh, std)
 		if err != nil {
-			return nil, err
+			return failedJob(std, 1, err)
 		}
 		sh.SetVar(varDef.Name, val)
 	}
-	return &ImmediateRunningJob{name: "setvars"}, nil
+	return &ImmediateRunningJob{
+		name:    "setvars",
+		outcome: JobOutcome{ExitCode: sh.substitutionExitCode},
+	}
 }
 
 const (
@@ -169,10 +191,10 @@ type RedirectCommand struct {
 
 var _ Command = (*RedirectCommand)(nil)
 
-func (d *RedirectCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
+func (d *RedirectCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
 	repl, err := d.Replacement.Value(sh, std)
 	if err != nil {
-		return nil, err
+		return failedJob(std, 1, err)
 	}
 	var f *os.File
 	if d.Ref {
@@ -185,10 +207,10 @@ func (d *RedirectCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error
 		case "2":
 			f, ok = std.Err.(*os.File)
 		default:
-			return nil, errors.New("fd must be 0, 1, 2 for now")
+			return failedJob(std, 1, errors.New("fd must be 0, 1, 2 for now"))
 		}
 		if !ok {
-			return nil, fmt.Errorf("fd%s is not a file", repl)
+			return failedJob(std, 1, fmt.Errorf("fd%s is not a file", repl))
 		}
 	} else {
 		path := sh.ResolvePath(repl)
@@ -203,7 +225,7 @@ func (d *RedirectCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error
 			f, err = os.OpenFile(path, os.O_CREATE|os.O_APPEND, 0666)
 		}
 		if err != nil {
-			return nil, err
+			return failedJob(std, 1, fmt.Errorf("%s: %w", repl, withoutPath(err)))
 		}
 	}
 	switch d.FD {
@@ -214,18 +236,15 @@ func (d *RedirectCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error
 	case 2:
 		std.Err = f
 	}
-	job, err := d.Cmd.StartJob(sh, std)
-	if err != nil {
-		return nil, err
-	}
+	job := d.Cmd.StartJob(sh, std)
 	if d.Ref {
 		// We don't want to close the file
-		return job, nil
+		return job
 	}
 	return &RedirectJob{
 		job:  job,
 		file: f,
-	}, nil
+	}
 }
 
 type RedirectJob struct {
@@ -258,46 +277,46 @@ type PipelineCommand struct {
 
 var _ Command = (*PipelineCommand)(nil)
 
-func (d *PipelineCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
+// Both sides run at the same time, so each one has its own subshell.
+func (d *PipelineCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
 	r, w, err := os.Pipe()
 	if err != nil {
-		return nil, err
+		return failedJob(std, 1, err)
 	}
-	rstd := std
-	std.Out = w
-	rstd.In = r
-
-	left, err := d.Left.StartJob(sh, std)
-	if err != nil {
-		return nil, err
+	leftStd, rightStd := std, std
+	leftStd.Out = w
+	rightStd.In = r
+	job := &PipelineJob{
+		left:     startSubshell(d.Left, sh, leftStd),
+		right:    startSubshell(d.Right, sh, rightStd),
+		pipeR:    r,
+		leftDone: make(chan struct{}),
 	}
-	right, err := d.Right.StartJob(sh, rstd)
-	if err != nil {
-		return nil, err
-	}
-	w.Close()
-	return &PipelineJob{
-		left:  left,
-		right: right,
-		pipeR: r,
-		pipeW: w,
-	}, nil
+	go func() {
+		// The left side may start more commands until it is done, so its end
+		// of the pipe can't be closed before.
+		// TODO: do something with the outcome (ala bash set -o pipefail)
+		job.left.Wait()
+		w.Close()
+		close(job.leftDone)
+	}()
+	return job
 }
 
 type PipelineJob struct {
-	left, right  RunningJob
-	pipeR, pipeW *os.File
+	left, right RunningJob
+	pipeR       *os.File
+	leftDone    chan struct{}
 }
 
 var _ RunningJob = (*PipelineJob)(nil)
 
 func (p *PipelineJob) Wait() JobOutcome {
-	r1 := p.right.Wait()
+	res := p.right.Wait()
+	// If the left side is still writing, this stops it.
 	p.pipeR.Close()
-	r2 := p.left.Wait()
-
-	_ = r2 // TODO: handle this error (ala bash set -o pipefail)
-	return r1
+	<-p.leftDone
+	return res
 }
 
 func (p *PipelineJob) Signal(sig os.Signal) {
@@ -328,46 +347,44 @@ type CommandSequence struct {
 
 var _ Command = (*CommandSequence)(nil)
 
-func (d *CommandSequence) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
-	left, err := d.Left.StartJob(sh, std)
-	if err != nil {
-		return nil, err
-	}
-	resCh := make(chan JobOutcome)
-	go func() {
-		res := left.Wait()
-		var shouldStartSecond bool
-		if !sh.ShouldStop() {
-			switch d.SeqType {
-			case UncondSeq:
-				shouldStartSecond = true
-			case AndSeq:
-				shouldStartSecond = res.ExitCode == 0
-			case OrSeq:
-				shouldStartSecond = res.ExitCode != 0
-			default:
-				panic("bug!")
-			}
+func (d *CommandSequence) StartJob(sh *Shell, std StdStreams) RunningJob {
+	return startSequence(func() JobOutcome {
+		res := sh.run(d.Left, std)
+		if sh.ShouldStop() {
+			return res
 		}
-		if shouldStartSecond {
-			var right RunningJob
-			right, err = d.Right.StartJob(sh, std)
-			if err != nil {
-				res = errorOutcome(err)
-			} else {
-				res = right.Wait()
+		switch d.SeqType {
+		case UncondSeq:
+			return sh.run(d.Right, std)
+		case AndSeq:
+			if res.Success() {
+				return sh.run(d.Right, std)
 			}
+		case OrSeq:
+			if !res.Success() {
+				return sh.run(d.Right, std)
+			}
+		default:
+			panic("bug!")
 		}
-		resCh <- res
-	}()
-	return &JobSequence{resCh: resCh}, nil
+		return res
+	})
 }
 
+// JobSequence is a job that runs other commands one after another.
 type JobSequence struct {
 	resCh chan JobOutcome
 }
 
 var _ RunningJob = (*JobSequence)(nil)
+
+func startSequence(run func() JobOutcome) *JobSequence {
+	resCh := make(chan JobOutcome)
+	go func() {
+		resCh <- run()
+	}()
+	return &JobSequence{resCh: resCh}
+}
 
 func (s *JobSequence) Wait() JobOutcome {
 	return <-s.resCh
@@ -391,17 +408,15 @@ type BackgroundCommand struct {
 
 var _ Command = (*BackgroundCommand)(nil)
 
-func (d *BackgroundCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
-	job, err := d.Cmd.StartJob(sh, std)
-	if err != nil {
-		return nil, err
-	}
+// The shell carries on while the command runs, so it has its own subshell.
+func (d *BackgroundCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
+	job := startSubshell(d.Cmd, sh, std)
 	// job := sh.StartJob(c)
 	go func() {
 		job.Wait()
 		// sh.StopJob(job)
 	}()
-	return &BackgroundJob{job: job}, nil
+	return &BackgroundJob{job: job}
 }
 
 type BackgroundJob struct {
@@ -432,32 +447,35 @@ type SubshellCommand struct {
 
 var _ Command = (*SubshellCommand)(nil)
 
-func (d *SubshellCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
+func (d *SubshellCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
+	return startSubshell(d.Body, sh, std)
+}
+
+func startSubshell(cmd Command, sh *Shell, std StdStreams) RunningJob {
 	subshell := sh.Subshell()
-	job, err := d.Body.StartJob(subshell, std)
-	if err != nil {
-		return nil, err
-	}
-	go func() {
-		subshell.Exit(job.Wait().ExitCode)
-	}()
 	return &SubshellJob{
 		subshell: subshell,
-	}, nil
+		job:      cmd.StartJob(subshell, std),
+	}
 }
 
 type SubshellJob struct {
 	subshell *Shell
+	job      RunningJob
 }
 
 var _ RunningJob = &SubshellJob{}
 
 func (c *SubshellJob) Wait() JobOutcome {
-	return JobOutcome{ExitCode: c.subshell.Wait()}
+	res := c.job.Wait()
+	if c.subshell.Exited() {
+		return JobOutcome{ExitCode: c.subshell.ExitCode()}
+	}
+	return res
 }
 
 func (c *SubshellJob) Signal(sig os.Signal) {
-	// TODO
+	c.job.Signal(sig)
 }
 
 func (c *SubshellJob) String() string {
@@ -471,29 +489,20 @@ type IfCommand struct {
 
 var _ Command = (*IfCommand)(nil)
 
-func (c *IfCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
-	job, err := c.Condition.StartJob(sh, std)
-	if err != nil {
-		return nil, err
-	}
-	resCh := make(chan JobOutcome)
-	go func() {
-		res := job.Wait()
-		var condJob RunningJob
-		if res.Success() {
-			condJob, err = c.Then.StartJob(sh, std)
-		} else if c.Else != nil {
-			condJob, err = c.Else.StartJob(sh, std)
+func (c *IfCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
+	return startSequence(func() JobOutcome {
+		res := sh.run(c.Condition, std)
+		switch {
+		case sh.ShouldStop():
+			return res
+		case res.Success():
+			return sh.run(c.Then, std)
+		case c.Else != nil:
+			return sh.run(c.Else, std)
+		default:
+			return JobOutcome{}
 		}
-		if err != nil {
-			resCh <- errorOutcome(err)
-		} else if condJob != nil {
-			resCh <- condJob.Wait()
-		} else {
-			resCh <- JobOutcome{}
-		}
-	}()
-	return &JobSequence{resCh: resCh}, nil
+	})
 }
 
 type WhileCommand struct {
@@ -503,31 +512,21 @@ type WhileCommand struct {
 
 var _ Command = (*WhileCommand)(nil)
 
-func (c *WhileCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
-	resCh := make(chan JobOutcome)
-	go func() {
+func (c *WhileCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
+	return startSequence(func() JobOutcome {
 		var res JobOutcome
 		for !sh.ShouldStop() {
-			job, err := c.Condition.StartJob(sh, std)
-			if err != nil {
-				res = errorOutcome(err)
+			cond := sh.run(c.Condition, std)
+			if sh.ShouldStop() {
+				return cond
+			}
+			if !cond.Success() {
 				break
 			}
-			res = job.Wait()
-			if !res.Success() {
-				res = JobOutcome{}
-				break
-			}
-			job, err = c.Body.StartJob(sh, std)
-			if err != nil {
-				res = errorOutcome(err)
-				break
-			}
-			job.Wait()
+			res = sh.run(c.Body, std)
 		}
-		resCh <- res
-	}()
-	return &JobSequence{resCh: resCh}, nil
+		return res
+	})
 }
 
 type FunctionDefCommand struct {
@@ -537,33 +536,24 @@ type FunctionDefCommand struct {
 
 var _ Command = (*FunctionDefCommand)(nil)
 
-func (c *FunctionDefCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error) {
+func (c *FunctionDefCommand) StartJob(sh *Shell, std StdStreams) RunningJob {
 	name, err := c.Name.Value(sh, std)
 	if err != nil {
-		return nil, err
+		return failedJob(std, 1, err)
 	}
 	sh.SetFunction(name, c.Body)
-	return &ImmediateRunningJob{name: "define function"}, nil
+	return &ImmediateRunningJob{name: "define function"}
 }
 
-func CallFunction(sh *Shell, std StdStreams, f Command, fname string, args []string) (RunningJob, error) {
-	sh.PushFrame(fname, args)
-	fjob, err := f.StartJob(sh, std)
-	if err != nil {
-		sh.PopFrame()
-		return nil, err
-	}
-	resCh := make(chan JobOutcome)
-	go func() {
-		res := fjob.Wait()
-		code, returned := sh.PopFrame()
-		if returned {
-			resCh <- JobOutcome{ExitCode: code}
-		} else {
-			resCh <- res
+func CallFunction(sh *Shell, std StdStreams, f Command, fname string, args []string) RunningJob {
+	return startSequence(func() JobOutcome {
+		sh.PushFrame(fname, args)
+		res := sh.run(f, std)
+		if code, returned := sh.PopFrame(); returned {
+			return JobOutcome{ExitCode: code}
 		}
-	}()
-	return &JobSequence{resCh: resCh}, nil
+		return res
+	})
 }
 
 //

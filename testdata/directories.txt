@@ -48,7 +48,7 @@ ls
 f
 d
 
-=== cd to a missing directory (posix, broken #3)
+=== cd to a missing directory (posix)
 cd nosuchdir || echo failed
 --- stdout
 failed

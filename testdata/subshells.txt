@@ -29,7 +29,7 @@ function f() { echo hello; }
 --- stdout
 hello
 
-=== function defined in a subshell (broken #3)
+=== function defined in a subshell
 (function f() { echo hello; }; f)
 f
 --- stdout
@@ -43,7 +43,7 @@ f a b
 --- stdout
 a 2
 
-=== exit in subshell (posix, broken #3)
+=== exit in subshell (posix)
 (echo a; exit 3; echo b)
 echo $?
 --- stdout

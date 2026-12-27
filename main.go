@@ -38,7 +38,7 @@ func run() int {
 		args = []string{"meshell"}
 		script, err = ioutil.ReadAll(os.Stdin)
 		if err != nil {
-			fatal("Error reading <stdin>: %s", err)
+			return fatal("Error reading <stdin>: %s", err)
 		}
 	default:
 		filename = flag.Arg(0)
@@ -69,21 +69,11 @@ func run() int {
 	}
 	cwd, _ := os.Getwd()
 	shell := NewShell(args[0], args[1:], cwd)
-	job, err := cmdDef.StartJob(shell, StdStreams{
+	return shell.RunScript(cmdDef, StdStreams{
 		In:  os.Stdin,
 		Out: os.Stdout,
 		Err: os.Stderr,
 	})
-	if err == nil {
-		res := job.Wait()
-		if !res.Success() {
-			err = res
-		}
-	}
-	if err != nil {
-		return fatal("error running %s: %s", filename, err)
-	}
-	return 0
 }
 
 func isaTTY(f *os.File) bool {
@@ -92,7 +82,7 @@ func isaTTY(f *os.File) bool {
 }
 
 func fatal(tpl string, args ...interface{}) int {
-	fmt.Fprintf(os.Stderr, tpl, args...)
+	fmt.Fprintf(os.Stderr, tpl+"\n", args...)
 	return 1
 }
 
@@ -131,19 +121,18 @@ outerLoop:
 					continue outerLoop
 				}
 				cmdDef, err := parsedLine.CmdList.GetCommand()
-				if err == nil {
-					err = shell.RunCommand(cmdDef, StdStreams{
-						In:  os.Stdin,
-						Out: os.Stdout,
-						Err: os.Stderr,
-					})
-				}
 				if err != nil {
 					fmt.Println(err)
+					continue outerLoop
 				}
+				shell.RunCommand(cmdDef, StdStreams{
+					In:  os.Stdin,
+					Out: os.Stdout,
+					Err: os.Stderr,
+				})
 				if shell.Exited() {
 					linr.Close()
-					os.Exit(shell.Wait())
+					os.Exit(shell.ExitCode())
 				}
 				continue outerLoop
 			} else if parseErr.Token.Type() == grammar.EOF.Type() {

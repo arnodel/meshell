@@ -40,7 +40,7 @@ echo c
 a
 c
 
-=== return code (broken #3)
+=== return code
 function f() { return 3; }
 f
 echo $?
@@ -49,7 +49,7 @@ f || echo failed
 3
 failed
 
-=== return from nested block (broken #3)
+=== return from nested block
 function f() { while true; do if true; then return 4; fi; done; echo a; }
 f
 echo $?
@@ -64,15 +64,29 @@ g a
 f b
 g a
 
-=== exit in function (broken #3)
+=== exit in function
 function f() { exit 5; }
 f
 echo a
 --- exit 5
 
-=== return outside function (broken #3)
+=== return outside function
 return
 echo $?
 --- stdout
 1
 --- stderr ~return
+
+=== return without a code
+function f() { false; return; }
+f
+echo $?
+--- stdout
+1
+
+=== return in condition
+function f() { if return 3; then echo a; else echo b; fi; echo c; }
+f
+echo $?
+--- stdout
+3

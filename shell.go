@@ -13,12 +13,14 @@ type Shell struct {
 	cwd                 string
 	globals             map[string]string
 	functions           map[string]Command
-	done                chan struct{}
 	exited              bool
 	exitCode            int
 	exported            []string
 	frames              []Frame
 	lastCommandExitCode int
+
+	// Exit code of the last command substitution
+	substitutionExitCode int
 }
 
 type Frame struct {
@@ -35,7 +37,6 @@ func NewShell(name string, args []string, cwd string) *Shell {
 		args:      args,
 		cwd:       cwd,
 		globals:   map[string]string{},
-		done:      make(chan struct{}),
 		functions: map[string]Command{},
 	}
 }
@@ -66,7 +67,7 @@ func (s *Shell) Return(code int) error {
 	if f == nil {
 		return errors.New("no function to return from")
 	}
-	f.returnCode = code
+	f.returnCode = code & 0xff
 	f.returned = true
 	return nil
 }
@@ -214,8 +215,7 @@ func (s *Shell) ShouldStop() bool {
 func (s *Shell) Exit(code int) {
 	if !s.exited {
 		s.exited = true
-		s.exitCode = code
-		close(s.done)
+		s.exitCode = code & 0xff
 	}
 }
 
@@ -223,15 +223,11 @@ func (s *Shell) ExitCode() int {
 	return s.exitCode
 }
 
-func (s *Shell) Wait() int {
-	<-s.done
-	return s.exitCode
-}
-
 func (s *Shell) Subshell() *Shell {
 	args := make([]string, len(s.args))
 	copy(args, s.args)
 	sub := NewShell(s.name, args, s.cwd)
+	sub.lastCommandExitCode = s.lastCommandExitCode
 	for k, v := range s.globals {
 		sub.globals[k] = v
 	}
@@ -249,11 +245,29 @@ func (s *Shell) Subshell() *Shell {
 	return sub
 }
 
-func (s *Shell) RunCommand(cmd Command, std StdStreams) error {
-	job, err := cmd.StartJob(s, std)
-	if err != nil {
-		return err
+// run runs a command to the end and updates the last exit code.
+func (s *Shell) run(cmd Command, std StdStreams) JobOutcome {
+	return s.wait(cmd.StartJob(s, std))
+}
+
+func (s *Shell) wait(job RunningJob) JobOutcome {
+	res := job.Wait()
+	s.lastCommandExitCode = res.ExitCode
+	return res
+}
+
+// RunScript runs a command and returns the exit code for the shell.
+func (s *Shell) RunScript(cmd Command, std StdStreams) int {
+	res := s.run(cmd, std)
+	if s.Exited() {
+		return s.ExitCode()
 	}
+	return res.ExitCode
+}
+
+// RunCommand runs a command interactively, passing interrupts on to it.
+func (s *Shell) RunCommand(cmd Command, std StdStreams) {
+	job := cmd.StartJob(s, std)
 	c := make(chan os.Signal, 10)
 	signal.Notify(c, os.Interrupt)
 	defer signal.Stop(c)
@@ -264,7 +278,5 @@ func (s *Shell) RunCommand(cmd Command, std StdStreams) error {
 			job.Signal(sig)
 		}
 	}()
-	res := job.Wait()
-	s.lastCommandExitCode = res.ExitCode
-	return res.Err
+	s.wait(job)
 }

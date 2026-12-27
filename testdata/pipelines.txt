@@ -14,7 +14,7 @@ echo a|cat|cat
 --- stdout
 a
 
-=== group on the left (posix, broken #3)
+=== group on the left (posix)
 { echo a; sleep 0.1; echo b; echo c; } | cat
 --- stdout
 a
@@ -27,26 +27,26 @@ echo a | { cat; echo b; }
 a
 b
 
-=== subshell on the left (posix, broken #3)
+=== subshell on the left (posix)
 (echo a; sleep 0.1; echo b) | cat
 --- stdout
 a
 b
 
-=== if on the left (posix, broken #3)
+=== if on the left (posix)
 if true; then echo a; sleep 0.1; echo b; fi | cat
 --- stdout
 a
 b
 
-=== function on the left (broken #3)
+=== function on the left
 function f() { echo $1; sleep 0.1; echo b; }
 f a | cat
 --- stdout
 a
 b
 
-=== functions on both sides (broken #3)
+=== functions on both sides
 function f() { echo $1; sleep 0.1; echo $1; }
 function g() { cat; echo $1; }
 f a | g b
@@ -60,7 +60,7 @@ yes | head -n 1
 --- stdout
 y
 
-=== stages do not change the shell (posix, broken #3)
+=== stages do not change the shell (posix)
 a=1
 { a=2; cd /; } | { a=3; cat; }
 echo $a
@@ -69,14 +69,14 @@ echo $a
 1
 same dir
 
-=== exit in a stage (posix, broken #3)
+=== exit in a stage (posix)
 { echo a; exit 1; echo b; } | cat
 echo end
 --- stdout
 a
 end
 
-=== command not found on the left (posix, broken #3)
+=== command not found on the left (posix)
 nosuchcommand | echo a
 echo $?
 --- stdout
@@ -84,9 +84,15 @@ a
 0
 --- stderr ~nosuchcommand.*not found
 
-=== command not found on the right (posix, broken #3)
+=== command not found on the right (posix)
 echo a | nosuchcommand
 echo $?
 --- stdout
 127
 --- stderr ~nosuchcommand.*not found
+
+=== group stopped when the right side finishes (posix)
+{ yes; echo end >&2; } | head -n 1
+--- stdout
+y
+--- stderr ~end

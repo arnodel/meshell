@@ -2,11 +2,16 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 )
 
-type builtinFunc func(sh *Shell, std StdStreams, args []string) (RunningJob, error)
+// A builtinFunc returns the exit code of the builtin.  If there is an error, it is
+// reported and the exit code is 1.
+type builtinFunc func(sh *Shell, args []string) (int, error)
+
+var errArgCount = errors.New("wrong number of arguments")
 
 var builtins map[string]builtinFunc
 
@@ -19,94 +24,78 @@ func init() {
 	}
 }
 
-func builtinCd(sh *Shell, std StdStreams, args []string) (RunningJob, error) {
+func builtinCd(sh *Shell, args []string) (int, error) {
 	var (
-		dir = ""
+		dir string
 		err error
 	)
 	switch len(args) {
 	case 0:
 		dir, err = os.UserHomeDir()
+		if err != nil {
+			return 0, err
+		}
 	case 1:
 		dir = args[0]
 	default:
-		err = errors.New("cd: wrong number of arguments")
+		return 0, errArgCount
 	}
-	if err != nil {
-		return nil, err
+	if err := sh.SetCwd(dir); err != nil {
+		return 0, fmt.Errorf("%s: %w", dir, withoutPath(err))
 	}
-	err = sh.SetCwd(dir)
-	if err != nil {
-		return nil, err
-	}
-	return &ImmediateRunningJob{name: "cd"}, nil
+	return 0, nil
 }
 
-func builtinExit(sh *Shell, std StdStreams, args []string) (RunningJob, error) {
-	var (
-		code int64
-		err  error
-	)
-	switch len(args) {
-	case 0:
-		// default exit code
-	case 1:
-		codeStr := args[0]
-		code, err = strconv.ParseInt(codeStr, 10, 64)
-		if err != nil {
-			return nil, err
-		}
-	default:
-		return nil, errors.New("exit: wrong number of arguments")
-	}
-	sh.Exit(int(code))
-	return &ImmediateRunningJob{name: "exit"}, nil
-}
-
-func builtinReturn(sh *Shell, std StdStreams, args []string) (RunningJob, error) {
-	var (
-		code int64
-		err  error
-	)
-	switch len(args) {
-	case 0:
-		// default return code
-	case 1:
-		codeStr := args[0]
-		code, err = strconv.ParseInt(codeStr, 10, 64)
-		if err != nil {
-			return nil, err
-		}
-	default:
-		return nil, errors.New("return: wrong number of arguments")
-	}
-	err = sh.Return(int(code))
+func builtinExit(sh *Shell, args []string) (int, error) {
+	code, err := exitCodeArg(sh, args)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return &ImmediateRunningJob{name: "return"}, nil
+	sh.Exit(code)
+	return sh.ExitCode(), nil
 }
 
-func builtinShift(sh *Shell, std StdStreams, args []string) (RunningJob, error) {
-	var (
-		shift uint64
-		err   error
-	)
+func builtinReturn(sh *Shell, args []string) (int, error) {
+	code, err := exitCodeArg(sh, args)
+	if err != nil {
+		return 0, err
+	}
+	return code, sh.Return(code)
+}
+
+// exitCodeArg returns the exit code given as an argument to a builtin, which
+// defaults to that of the last command.
+func exitCodeArg(sh *Shell, args []string) (int, error) {
 	switch len(args) {
 	case 0:
-		shift = 1
+		return sh.LastExitCode(), nil
 	case 1:
-		codeStr := args[0]
-		shift, err = strconv.ParseUint(codeStr, 10, 64)
+		code, err := strconv.Atoi(args[0])
 		if err != nil {
-			return nil, err
+			return 0, fmt.Errorf("invalid number: %s", args[0])
 		}
+		return code, nil
 	default:
-		return nil, errors.New("return: wrong number of arguments")
+		return 0, errArgCount
 	}
-	if sh.ArgCount() < int(shift) {
-		return nil, errors.New("shift count must be at most $#")
+}
+
+func builtinShift(sh *Shell, args []string) (int, error) {
+	shift := 1
+	switch len(args) {
+	case 0:
+	case 1:
+		n, err := strconv.Atoi(args[0])
+		if err != nil || n < 0 {
+			return 0, fmt.Errorf("invalid number: %s", args[0])
+		}
+		shift = n
+	default:
+		return 0, errArgCount
 	}
-	sh.ShiftArgs(int(shift))
-	return &ImmediateRunningJob{name: "shift"}, nil
+	if sh.ArgCount() < shift {
+		return 0, errors.New("shift count must be at most $#")
+	}
+	sh.ShiftArgs(shift)
+	return 0, nil
 }

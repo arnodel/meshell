@@ -98,19 +98,28 @@ func findDirectory(file string) error {
 }
 
 func LookDir(wd, file string) (string, error) {
-	if strings.HasPrefix(file, "/") {
-		err := findDirectory(file)
-		if err == nil {
-			return file, nil
-		}
-		return "", &exec.Error{Name: file, Err: err}
+	path := file
+	if !strings.HasPrefix(file, "/") {
+		path = filepath.Join(wd, file)
 	}
-	path := filepath.Join(wd, file)
-	err := findDirectory(path)
-	if err == nil {
-		return path, nil
+	if err := findDirectory(path); err != nil {
+		return "", err
 	}
-	return "", &exec.Error{Name: file, Err: err}
+	return path, nil
+}
+
+// withoutPath returns the cause of an error about a file, so that it can be
+// reported with the path that the user gave.
+func withoutPath(err error) error {
+	var execErr *exec.Error
+	if errors.As(err, &execErr) {
+		err = execErr.Err
+	}
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		err = pathErr.Err
+	}
+	return err
 }
 
 // dirFS gives access to files by their path relative to a directory.  Unlike
