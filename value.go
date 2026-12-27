@@ -1,8 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"errors"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -121,18 +121,28 @@ func (d CommandValueDef) Values(sh *Shell, std StdStreams) ([]string, error) {
 	return []string{v}, nil
 }
 
+// The command runs in a subshell.  It doesn't matter if it fails, but its exit code
+// is recorded in the shell.
 func (d CommandValueDef) Value(sh *Shell, std StdStreams) (string, error) {
-	var buf bytes.Buffer
-	std.Out = &buf
-	job, err := d.Cmd.StartJob(sh, std)
+	r, w, err := os.Pipe()
 	if err != nil {
 		return "", err
 	}
-	res := job.Wait()
-	if res.ExitCode != 0 {
-		return "", res
+	defer r.Close()
+	std.Out = w
+	job := startSubshell(d.Cmd, sh, std)
+	resCh := make(chan JobOutcome)
+	go func() {
+		res := job.Wait()
+		w.Close()
+		resCh <- res
+	}()
+	output, err := io.ReadAll(r)
+	sh.substitutionExitCode = (<-resCh).ExitCode
+	if err != nil {
+		return "", err
 	}
-	return strings.TrimSuffix(buf.String(), "\n"), nil
+	return strings.TrimRight(string(output), "\n"), nil
 }
 
 type CompositeValueDef struct {

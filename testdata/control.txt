@@ -57,7 +57,7 @@ if true && false; then echo b; fi
 --- stdout
 a
 
-=== if condition not found (posix, broken #3)
+=== if condition not found (posix)
 if nosuchcommand; then echo a; else echo b; fi
 --- stdout
 b
@@ -78,7 +78,7 @@ done
 --- stdout
 a
 
-=== exit in while (posix, broken #3)
+=== exit in while (posix)
 while true; do echo a; exit 2; done
 echo b
 --- stdout

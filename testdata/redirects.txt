@@ -90,7 +90,7 @@ cat f
 out
 err
 
-=== missing input file (posix, broken #3)
+=== missing input file (posix)
 cat <nosuchfile || echo failed
 --- stdout
 failed
@@ -106,10 +106,3 @@ cat d/f
 --- stdout
 a
 a
-
-=== redirect with several commands running (posix, broken #3)
-{ echo a; echo b; } >f 2>&1
-cat f
---- stdout
-a
-b

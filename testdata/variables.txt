@@ -86,12 +86,12 @@ echo "$a"
 x
 y
 
-=== failing command substitution (posix, broken #3)
+=== failing command substitution (posix)
 echo "a$(echo b; false)c"
 --- stdout
 abc
 
-=== command substitution does not change the shell (posix, broken #3)
+=== command substitution does not change the shell (posix)
 a=1
 b=$(a=2; cd /; echo $a)
 echo $a $b
@@ -100,8 +100,26 @@ echo $a $b
 1 2
 same dir
 
-=== exit in command substitution (posix, broken #3)
+=== exit in command substitution (posix)
 a=$(echo x; exit 3; echo y)
 echo $a
 --- stdout
 x
+
+=== stderr in command substitution (posix)
+a=$(sh -c 'echo out; echo err >&2' 2>&1)
+echo "$a"
+--- stdout
+out
+err
+
+=== command substitution removes trailing newlines (posix)
+echo "[$(printf 'a\n\n\n')]"
+--- stdout
+[a]
+
+=== large command substitution (posix)
+a=$(yes | head -n 50000)
+echo "$a" | wc -l | tr -d ' '
+--- stdout
+50000

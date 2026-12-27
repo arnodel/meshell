@@ -93,25 +93,25 @@ echo a=b --foo=bar x==y =z =
 --- stdout
 a=b --foo=bar x==y =z =
 
-=== command not found (posix, broken #3)
+=== command not found (posix)
 nosuchcommand
 --- stderr ~nosuchcommand.*not found
 --- exit 127
 
-=== command not found in or list (posix, broken #3)
+=== command not found in or list (posix)
 nosuchcommand || echo ouch
 --- stdout
 ouch
 --- stderr ~nosuchcommand.*not found
 
-=== command not found does not stop the script (posix, broken #3)
+=== command not found does not stop the script (posix)
 nosuchcommand
 echo after
 --- stdout
 after
 --- stderr ~nosuchcommand.*not found
 
-=== command not executable (posix, broken #3)
+=== command not executable (posix)
 echo hello >file
 ./file
 echo $?
