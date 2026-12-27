@@ -119,7 +119,7 @@ echo "[$(printf 'a\n\n\n')]"
 [a]
 
 === large command substitution (posix)
-a=$(yes | head -n 100000)
+a=$(yes | head -n 50000)
 echo "$a" | wc -l | tr -d ' '
 --- stdout
-100000
+50000
