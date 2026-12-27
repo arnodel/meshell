@@ -158,9 +158,9 @@ func (s *Subshell) GetCommand() (Command, error) {
 }
 
 type SimpleCmd struct {
-	grammar.Seq
-	Assignments []Assignment `sep:"spc" trail:"optional"`
-	Parts       []CmdPart    `sep:"spc" trail:"optional"`
+	grammar.Seq `drop:"spc"`
+	Assignments []Assignment
+	Parts       []CmdPart
 }
 
 func (c *SimpleCmd) sortParts() ([]*Value, []*Redirect) {
@@ -203,14 +203,11 @@ func (c *SimpleCmd) GetCommand() (Command, error) {
 	}
 	env := make([]AssignDef, len(c.Assignments))
 	for i, a := range c.Assignments {
-		val, err := a.Value.Eval()
+		def, err := a.Eval()
 		if err != nil {
 			return nil, err
 		}
-		env[i] = AssignDef{
-			Name: getAssignDest(a.Dest.Value()),
-			Val:  val,
-		}
+		env[i] = def
 	}
 	var cmd Command
 	if len(parts) == 0 {
@@ -264,7 +261,21 @@ func (c *SimpleCmd) GetCommand() (Command, error) {
 type Assignment struct {
 	grammar.Seq
 	Dest  Token `tok:"assign"`
-	Value Value
+	Value *Value
+}
+
+func (a *Assignment) Eval() (AssignDef, error) {
+	def := AssignDef{Name: getAssignDest(a.Dest.Value())}
+	if a.Value == nil {
+		def.Val = LiteralValueDef{}
+		return def, nil
+	}
+	val, err := a.Value.Eval()
+	if err != nil {
+		return AssignDef{}, err
+	}
+	def.Val = val
+	return def, nil
 }
 
 type IfStmt struct {
@@ -500,7 +511,7 @@ func (s *String) Eval() (ValueDef, error) {
 
 type StringChunk struct {
 	grammar.OneOf
-	Lit         *Token `tok:"lit"`
+	Lit         *Token `tok:"lit|assign"`
 	DollarStmt  *DollarStmt
 	DollarBrace *DollarBrace
 	Param       *Token `tok:"envvar|specialvar"`

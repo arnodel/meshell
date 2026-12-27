@@ -1,36 +1,8 @@
 package main
 
-import (
-	"regexp"
-
-	"github.com/arnodel/grammar"
-)
+import "github.com/arnodel/grammar"
 
 type Token = grammar.SimpleToken
-
-// Patterns for tokens in "cmd" mode which could also be the start of a literal.
-const (
-	assignPtn    = `[a-zA-Z_][a-zA-Z0-9_-]*=`
-	redirectPtn  = `\d?>>|\d?>&?|<`
-	openbracePtn = `{\s*`
-	litstrPtn    = `'[^']*'`
-	kwPtn        = `(?:if|then|elif|else|fi|while|do|done|function)\b`
-)
-
-var (
-	notLitPtn = regexp.MustCompile(`^(?:` + assignPtn + `|` + redirectPtn + `|` + openbracePtn + `|` + litstrPtn + `|` + kwPtn + `)`)
-	litPtn    = regexp.MustCompile(`^(?:[^\\"\s();&\$|}]|\\.)+`)
-)
-
-// scanLit returns the length of the literal at the start of s.  The tokeniser
-// picks the longest match, so without the check for other tokens "a=1" or
-// ">file" would be literals rather than an assignment or a redirect.
-func scanLit(s string) int {
-	if notLitPtn.MatchString(s) {
-		return 0
-	}
-	return len(litPtn.FindString(s))
-}
 
 var tokeniseCommand = grammar.SimpleTokeniser([]grammar.TokenDef{
 	//
@@ -74,7 +46,7 @@ var tokeniseCommand = grammar.SimpleTokeniser([]grammar.TokenDef{
 	{
 		Mode: "cmd",
 		Name: "assign",
-		Ptn:  assignPtn,
+		Ptn:  `[a-zA-Z_][a-zA-Z0-9_-]*=`,
 	},
 	{
 		Mode:     "cmd",
@@ -108,12 +80,12 @@ var tokeniseCommand = grammar.SimpleTokeniser([]grammar.TokenDef{
 	{
 		Mode: "cmd",
 		Name: "redirect",
-		Ptn:  redirectPtn,
+		Ptn:  `\d?>>|\d?>&?|<`,
 	},
 	{
 		Mode: "cmd",
 		Name: "openbrace",
-		Ptn:  openbracePtn,
+		Ptn:  `{\s*`,
 	},
 	{
 		Mode: "cmd",
@@ -129,17 +101,20 @@ var tokeniseCommand = grammar.SimpleTokeniser([]grammar.TokenDef{
 	{
 		Mode: "cmd",
 		Name: "litstr",
-		Ptn:  litstrPtn,
+		Ptn:  `'[^']*'`,
 	},
 	{
 		Mode: "cmd",
 		Name: "kw",
-		Ptn:  kwPtn,
+		Ptn:  `(?:if|then|elif|else|fi|while|do|done|function)\b`,
 	},
 	{
+		// The longest match wins, so a literal must not contain characters
+		// that belong to other tokens (e.g. "=", or "a=1" would be a literal).
+		// A "=" is a literal by itself, so "--foo=bar" is made of 3 literals.
 		Mode: "cmd",
 		Name: "lit",
-		Scan: scanLit,
+		Ptn:  `(?:[^\\"'\s();&$|<>={}]|\\.)(?:[^\\"'\s();&$|<>=}]|\\.)*|=`,
 	},
 	//
 	// String
