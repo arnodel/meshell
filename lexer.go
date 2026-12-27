@@ -150,7 +150,7 @@ var tokeniseCommand = grammar.SimpleTokeniser([]grammar.TokenDef{
 	{
 		Mode: "str",
 		Name: "lit",
-		Ptn:  `(?:[^\\$"]|\\.)+`,
+		Ptn:  `(?:[^\\$"]|\\(?s:.))+`,
 	},
 	//
 	// Parameter

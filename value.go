@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -23,11 +22,7 @@ var _ ValueDef = LiteralValueDef{}
 
 func (d LiteralValueDef) Values(sh *Shell, std StdStreams) ([]string, error) {
 	if d.Expand {
-		exp, err := filepath.Glob(d.Val)
-		if err != nil {
-			return nil, err
-		}
-		if exp != nil {
+		if exp := sh.Glob(d.Val); exp != nil {
 			return exp, nil
 		}
 	}

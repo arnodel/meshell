@@ -239,7 +239,6 @@ func (c *SimpleCmd) GetCommand() (Command, error) {
 			if fd == -1 {
 				fd = 1
 			}
-			fd = 1
 			mode = RM_Append
 		case "<":
 			fd = 0
@@ -317,7 +316,7 @@ func (s *IfStmt) GetCommand() (Command, error) {
 			Then:      thenCmd,
 		}
 		cmd.Else = newCmd
-		newCmd = cmd
+		cmd = newCmd
 	}
 	if s.ElseClause != nil {
 		elseCmd, err := s.ElseClause.Body.GetCommand()

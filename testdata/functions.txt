@@ -1,4 +1,4 @@
-=== function (broken #3)
+=== function
 function f() { echo hello; }
 f
 f
@@ -6,7 +6,7 @@ f
 hello
 hello
 
-=== function arguments (broken #3)
+=== function arguments
 function f() { echo $2 $# $@; }
 f x y
 echo $1 $#
@@ -15,7 +15,7 @@ echo $1 $#
 y 2 x y
 a 1
 
-=== function body is a subshell (broken #3)
+=== function body is a subshell
 function f() (a=2; echo $a)
 a=1
 f
@@ -24,7 +24,7 @@ echo $a
 2
 1
 
-=== function sets variable (broken #3)
+=== function sets variable
 function f() { a=2; }
 a=1
 f
@@ -32,7 +32,7 @@ echo $a
 --- stdout
 2
 
-=== return (broken #3)
+=== return
 function f() { echo a; return; echo b; }
 f
 echo c
@@ -56,7 +56,7 @@ echo $?
 --- stdout
 4
 
-=== function calls function (broken #3)
+=== function calls function
 function f() { echo f $1; }
 function g() { f b; echo g $1; }
 g a

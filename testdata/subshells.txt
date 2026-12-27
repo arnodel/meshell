@@ -23,7 +23,7 @@ a 2
 b
 a
 
-=== functions in subshells (broken #3)
+=== functions in subshells
 function f() { echo hello; }
 (f)
 --- stdout
@@ -37,7 +37,7 @@ hello
 --- stderr ~f.*not found
 --- exit 127
 
-=== function arguments in subshells (broken #3)
+=== function arguments in subshells
 function f() { (echo $1 $#); }
 f a b
 --- stdout
