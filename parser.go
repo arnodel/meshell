@@ -158,9 +158,9 @@ func (s *Subshell) GetCommand() (Command, error) {
 }
 
 type SimpleCmd struct {
-	grammar.Seq `drop:"spc"`
-	Assignments []Assignment `sep:"spc"`
-	Parts       []CmdPart    `sep:"spc"`
+	grammar.Seq
+	Assignments []Assignment `sep:"spc" trail:"optional"`
+	Parts       []CmdPart    `sep:"spc" trail:"optional"`
 }
 
 func (c *SimpleCmd) sortParts() ([]*Value, []*Redirect) {
