@@ -7,75 +7,26 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
+// UnescapeLiteral removes the backslashes that escape a character.  In a double
+// quoted string only some characters can be escaped, a backslash before any
+// other is kept.
 func UnescapeLiteral(s string, inString bool) string {
+	ptn := literalEscapeSeqs
 	if inString {
-		return stringEscapeSeqs.ReplaceAllStringFunc(s, replaceStringEscapeSeq)
+		ptn = stringEscapeSeqs
 	}
-	return literalEscapeSeqs.ReplaceAllStringFunc(s, replaceLiteralEscapeSeq)
-}
-
-// This function replaces escape sequences with the values they escape.
-// Lifted from Golua, probably needs adapting better to a shell context.
-func replaceStringEscapeSeq(e string) string {
-	switch e[1] {
-	case 'a':
-		return "\a"
-	case 'b':
-		return "\b"
-	case 't':
-		return "\t"
-	case 'n':
-		return "\n"
-	case 'v':
-		return "\v"
-	case 'f':
-		return "\f"
-	case 'r':
-		return "\r"
-	case 'x', 'X':
-		b, err := strconv.ParseInt(e[2:], 16, 64)
-		if err != nil {
-			panic(err)
+	return ptn.ReplaceAllStringFunc(s, func(e string) string {
+		if e[1] == '\n' {
+			return ""
 		}
-		return string(rune(b))
-	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-		b, err := strconv.ParseInt(string(e[1:]), 10, 64)
-		if err != nil {
-			panic(err)
-		}
-		if b >= 256 {
-			panic(errors.New("decimal escape sequence out of range"))
-		}
-		return string(rune(b))
-	case 'u', 'U':
-		i, err := strconv.ParseInt(string(e[3:len(e)-1]), 16, 32)
-		if err != nil {
-			panic(err)
-		}
-		if i >= 0x110000 {
-			panic(errors.New("unicode escape sequence out of range"))
-		}
-		return string(rune(i))
-	default:
-		return e
-	}
-}
-
-// This regex matches all the escape sequences that can be found in a Lua string.
-var stringEscapeSeqs = regexp.MustCompile(`(?s)\\\d{1,3}|\\[xX][0-9a-fA-F]{2}|\\[abtnvfr\\]|\\[uU]{[0-9a-fA-F]+}|\\.`)
-
-func replaceLiteralEscapeSeq(e string) string {
-	switch e[1] {
-	case '\n':
-		return ""
-	default:
 		return e[1:]
-	}
+	})
 }
+
+var stringEscapeSeqs = regexp.MustCompile("\\\\[$`\"\\\\\n]")
 
 var literalEscapeSeqs = regexp.MustCompile(`\\.`)
 
@@ -160,4 +111,25 @@ func LookDir(wd, file string) (string, error) {
 		return path, nil
 	}
 	return "", &exec.Error{Name: file, Err: err}
+}
+
+// dirFS gives access to files by their path relative to a directory.  Unlike
+// os.DirFS it accepts any path, including absolute ones and those with "..".
+type dirFS string
+
+var _ fs.StatFS = dirFS("")
+
+func (d dirFS) resolve(path string) string {
+	if path == "" || strings.HasPrefix(path, "/") {
+		return path
+	}
+	return string(d) + "/" + path
+}
+
+func (d dirFS) Open(name string) (fs.File, error) {
+	return os.Open(d.resolve(name))
+}
+
+func (d dirFS) Stat(name string) (fs.FileInfo, error) {
+	return os.Stat(d.resolve(name))
 }

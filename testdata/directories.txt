@@ -11,7 +11,7 @@ echo d/*
 --- stdout
 d/a d/b
 
-=== glob after cd (posix, broken #3)
+=== glob after cd (posix)
 mkdir d e
 touch d/a d/b e/c
 cd d
@@ -19,13 +19,18 @@ echo * ../e/*
 --- stdout
 a b ../e/c
 
-=== glob in directory with special characters (posix, broken #3)
+=== glob in directory with special characters (posix)
 mkdir 'x[1]'
 cd 'x[1]'
 touch a b
 echo *
 --- stdout
 a b
+
+=== invalid glob (posix)
+echo [ a[b
+--- stdout
+[ a[b
 
 === absolute glob (posix)
 echo /bin/s[h]

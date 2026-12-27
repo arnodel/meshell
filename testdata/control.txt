@@ -18,14 +18,14 @@ if false; then echo a; elif true; then echo b; fi
 --- stdout
 b
 
-=== elif and else (posix, broken #3)
+=== elif and else (posix)
 if false; then echo a; elif true; then echo b; else echo c; fi
 if false; then echo a; elif false; then echo b; else echo c; fi
 --- stdout
 b
 c
 
-=== several elifs (posix, broken #3)
+=== several elifs (posix)
 if false; then echo a; elif true; then echo b; elif true; then echo c; else echo d; fi
 if false; then echo a; elif false; then echo b; elif true; then echo c; else echo d; fi
 --- stdout

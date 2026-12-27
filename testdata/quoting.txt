@@ -24,22 +24,22 @@ echo a\ \ b it\'s \$x \> \= \{ \"
 --- stdout
 a  b it's $x > = { "
 
-=== escaped double quote in double quotes (posix, broken #3)
+=== escaped double quote in double quotes (posix)
 echo "say \"hi\""
 --- stdout
 say "hi"
 
-=== escaped dollar and backslash in double quotes (posix, broken #3)
+=== escaped dollar and backslash in double quotes (posix)
 printf '%s\n' "\$x \\ \`"
 --- stdout
 $x \ `
 
-=== other backslashes in double quotes are kept (posix, broken #3)
+=== other backslashes in double quotes are kept (posix)
 printf '%s\n' "a\nb \d \065"
 --- stdout
 a\nb \d \065
 
-=== line continuation in double quotes (posix, broken #3)
+=== line continuation in double quotes (posix)
 echo "a\
 b"
 --- stdout

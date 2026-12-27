@@ -40,14 +40,14 @@ a
 b
 
 === function on the left (broken #3)
-function f() { echo $1; echo b; }
+function f() { echo $1; sleep 0.1; echo b; }
 f a | cat
 --- stdout
 a
 b
 
 === functions on both sides (broken #3)
-function f() { echo $1; echo $1; }
+function f() { echo $1; sleep 0.1; echo $1; }
 function g() { cat; echo $1; }
 f a | g b
 --- stdout

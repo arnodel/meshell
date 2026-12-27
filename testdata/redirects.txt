@@ -50,7 +50,7 @@ out
 --
 err
 
-=== append stderr to file (posix, broken #3)
+=== append stderr to file (posix)
 sh -c 'echo out; echo a >&2' 2>>f
 sh -c 'echo b >&2' 2>>f
 echo --
@@ -96,7 +96,7 @@ cat <nosuchfile || echo failed
 failed
 --- stderr ~nosuchfile.*no such file
 
-=== relative to the current directory (posix, broken #3)
+=== relative to the current directory (posix)
 mkdir d
 cd d
 echo a >f

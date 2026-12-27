@@ -191,15 +191,16 @@ func (d *RedirectCommand) StartJob(sh *Shell, std StdStreams) (RunningJob, error
 			return nil, fmt.Errorf("fd%s is not a file", repl)
 		}
 	} else {
+		path := sh.ResolvePath(repl)
 		switch d.Mode {
 		case RM_Read:
-			f, err = os.Open(repl)
+			f, err = os.Open(path)
 		case RM_Truncate:
-			f, err = os.Create(repl)
+			f, err = os.Create(path)
 		case RM_Append:
-			f, err = os.OpenFile(repl, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666)
+			f, err = os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666)
 		case RM_ReadWrite:
-			f, err = os.OpenFile(repl, os.O_CREATE|os.O_APPEND, 0666)
+			f, err = os.OpenFile(path, os.O_CREATE|os.O_APPEND, 0666)
 		}
 		if err != nil {
 			return nil, err

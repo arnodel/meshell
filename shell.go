@@ -2,7 +2,7 @@ package main
 
 import (
 	"errors"
-	"fmt"
+	"io/fs"
 	"os"
 	"os/signal"
 )
@@ -170,7 +170,6 @@ func (s *Shell) SetVar(name, val string) {
 }
 
 func (s *Shell) SetFunction(name string, body Command) {
-	fmt.Println("Setting function:", name)
 	s.functions[name] = body
 }
 
@@ -185,6 +184,23 @@ func (s *Shell) SetCwd(dir string) error {
 
 func (s *Shell) GetCwd() string {
 	return s.cwd
+}
+
+// ResolvePath returns a path that can be used to access a file, given its path
+// relative to the current directory of the shell.
+func (s *Shell) ResolvePath(path string) string {
+	return dirFS(s.cwd).resolve(path)
+}
+
+// Glob returns the files matching the pattern, relative to the current directory
+// of the shell unless the pattern is absolute.  It returns nil if there are none
+// or the pattern is invalid.
+func (s *Shell) Glob(pattern string) []string {
+	matches, err := fs.Glob(dirFS(s.cwd), pattern)
+	if err != nil {
+		return nil
+	}
+	return matches
 }
 
 func (s *Shell) Exited() bool {
@@ -217,7 +233,18 @@ func (s *Shell) Subshell() *Shell {
 	copy(args, s.args)
 	sub := NewShell(s.name, args, s.cwd)
 	for k, v := range s.globals {
-		sub.SetVar(k, v)
+		sub.globals[k] = v
+	}
+	for k, v := range s.functions {
+		sub.functions[k] = v
+	}
+	for _, f := range s.frames {
+		locals := make(map[string]string, len(f.locals))
+		for k, v := range f.locals {
+			locals[k] = v
+		}
+		f.locals = locals
+		sub.frames = append(sub.frames, f)
 	}
 	return sub
 }
