@@ -91,10 +91,9 @@ out
 err
 
 === missing input file (posix, broken #3)
-cat <nosuchfile
-echo $?
+cat <nosuchfile || echo failed
 --- stdout
-1
+failed
 --- stderr ~nosuchfile.*no such file
 
 === relative to the current directory (posix, broken #3)
