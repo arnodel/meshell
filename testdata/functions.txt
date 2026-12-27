@@ -1,0 +1,78 @@
+=== function (broken #3)
+function f() { echo hello; }
+f
+f
+--- stdout
+hello
+hello
+
+=== function arguments (broken #3)
+function f() { echo $2 $# $@; }
+f x y
+echo $1 $#
+--- args a
+--- stdout
+y 2 x y
+a 1
+
+=== function body is a subshell (broken #3)
+function f() (a=2; echo $a)
+a=1
+f
+echo $a
+--- stdout
+2
+1
+
+=== function sets variable (broken #3)
+function f() { a=2; }
+a=1
+f
+echo $a
+--- stdout
+2
+
+=== return (broken #3)
+function f() { echo a; return; echo b; }
+f
+echo c
+--- stdout
+a
+c
+
+=== return code (broken #3)
+function f() { return 3; }
+f
+echo $?
+f || echo failed
+--- stdout
+3
+failed
+
+=== return from nested block (broken #3)
+function f() { while true; do if true; then return 4; fi; done; echo a; }
+f
+echo $?
+--- stdout
+4
+
+=== function calls function (broken #3)
+function f() { echo f $1; }
+function g() { f b; echo g $1; }
+g a
+--- stdout
+f b
+g a
+
+=== exit in function (broken #3)
+function f() { exit 5; }
+f
+echo a
+--- exit 5
+
+=== return outside function (broken #3)
+return
+echo $?
+--- stdout
+1
+--- stderr ~return

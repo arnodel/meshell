@@ -1,0 +1,107 @@
+=== exit code of the last command (posix, broken #3)
+true
+false
+--- exit 1
+
+=== exit code of a successful script (posix)
+false
+true
+
+=== exit code of an external command (posix, broken #3)
+sh -c 'exit 3'
+echo $?
+sh -c 'exit 4'
+--- stdout
+3
+--- exit 4
+
+=== command killed by a signal (broken #3)
+sh -c 'kill -TERM $$'
+echo $?
+--- stdout
+143
+
+=== status after true and false (posix, broken #3)
+false
+echo $?
+echo $?
+true; echo $?
+--- stdout
+1
+0
+0
+
+=== status in or list (posix, broken #3)
+sh -c 'exit 3' || echo $?
+--- stdout
+3
+
+=== status in if (posix, broken #3)
+if sh -c 'exit 3'; then echo a; else echo $?; fi
+if sh -c 'exit 3'; then echo a; fi
+echo $?
+--- stdout
+3
+0
+
+=== status in while (posix, broken #3)
+while true; do false; echo $?; exit; done
+--- stdout
+1
+
+=== status after while (posix, broken #3)
+while [ ! -e f ]; do touch f; sh -c 'exit 3'; done
+echo $?
+--- stdout
+3
+
+=== status of a pipeline (posix, broken #3)
+false | true
+echo $?
+true | false
+echo $?
+--- stdout
+0
+1
+
+=== status in a subshell (posix, broken #3)
+false
+(echo $?)
+--- stdout
+1
+
+=== status of an assignment (posix, broken #3)
+false
+a=1
+echo $?
+a=$(sh -c 'exit 3')
+echo $?
+--- stdout
+0
+3
+
+=== exit (posix, broken #3)
+echo a
+exit 3
+echo b
+--- stdout
+a
+--- exit 3
+
+=== exit without a code (posix, broken #3)
+sh -c 'exit 3'
+exit
+--- exit 3
+
+=== exit zero (posix)
+echo a
+exit 0
+echo b
+--- stdout
+a
+
+=== exit code is truncated (posix, broken #3)
+(exit 257)
+echo $?
+--- stdout
+1

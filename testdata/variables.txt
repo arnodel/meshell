@@ -1,0 +1,107 @@
+=== assign (posix)
+a=12
+echo $a "$a, $a!" ${a}
+--- stdout
+12 12, 12! 12
+
+=== assign several (posix)
+a=1 b="x y"
+echo $a $b
+--- stdout
+1 x y
+
+=== assign empty value (posix)
+a=1
+a= b=2
+echo "[$a]$b"
+--- stdout
+[]2
+
+=== assign value with equal sign (posix)
+a=b=c
+echo $a
+--- stdout
+b=c
+
+=== assign value made of several parts (posix)
+a="x"b=2'y'
+echo $a
+--- stdout
+xb=2y
+
+=== unset variable is empty (posix)
+echo "[$nosuchvar]"
+--- stdout
+[]
+
+=== environment for a command (posix)
+A=5 B= sh -c 'echo "$A[$B]"'
+echo "[$A]"
+--- stdout
+5[]
+[]
+
+=== environment variable is visible (posix)
+echo "$LC_ALL"
+--- stdout
+C
+
+=== script arguments (posix)
+echo $1 ${2} $# ${#}
+echo "$@" $@ ${@}
+--- args x y
+--- stdout
+x y 2 2
+x y x y x y
+
+=== shift (posix)
+while [ $# -gt 0 ]; do echo $1; shift; done
+--- args a b c
+--- stdout
+a
+b
+c
+
+=== shift by n (posix)
+shift 2
+echo $1
+--- args a b c
+--- stdout
+c
+
+=== process id (posix)
+[ $$ = $$ ] && [ $$ -gt 1 ] && echo ok
+--- stdout
+ok
+
+=== command substitution (posix)
+echo $(echo $(echo deep)) "in $(echo a str) x"
+--- stdout
+deep in a str x
+
+=== assign command substitution (posix)
+a=$(echo x; echo y)
+echo "$a"
+--- stdout
+x
+y
+
+=== failing command substitution (posix, broken #3)
+echo "a$(echo b; false)c"
+--- stdout
+abc
+
+=== command substitution does not change the shell (posix, broken #3)
+a=1
+b=$(a=2; cd /; echo $a)
+echo $a $b
+[ "$(pwd)" = / ] || echo same dir
+--- stdout
+1 2
+same dir
+
+=== exit in command substitution (posix, broken #3)
+a=$(echo x; exit 3; echo y)
+echo $a
+--- stdout
+x

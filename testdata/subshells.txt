@@ -1,0 +1,51 @@
+=== subshell (posix)
+(echo a; (echo b))
+--- stdout
+a
+b
+
+=== subshell does not change the shell (posix)
+a=1
+(a=2; cd /; echo $a)
+echo $a
+[ "$(pwd)" = / ] || echo same dir
+--- stdout
+2
+1
+same dir
+
+=== subshell sees the arguments (posix)
+(echo $1 $#; shift; echo $1)
+echo $1
+--- args a b
+--- stdout
+a 2
+b
+a
+
+=== functions in subshells (broken #3)
+function f() { echo hello; }
+(f)
+--- stdout
+hello
+
+=== function defined in a subshell (broken #3)
+(function f() { echo hello; }; f)
+f
+--- stdout
+hello
+--- stderr ~f.*not found
+--- exit 127
+
+=== function arguments in subshells (broken #3)
+function f() { (echo $1 $#); }
+f a b
+--- stdout
+a 2
+
+=== exit in subshell (posix, broken #3)
+(echo a; exit 3; echo b)
+echo $?
+--- stdout
+a
+3
