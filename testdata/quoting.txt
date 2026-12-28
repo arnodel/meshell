@@ -1,0 +1,58 @@
+=== single quotes (posix)
+echo 'a  $b "c" *'
+--- stdout
+a  $b "c" *
+
+=== double quotes (posix)
+a=x
+echo "a  $a ${a} 'c' *"
+--- stdout
+a  x x 'c' *
+
+=== quotes inside a word (posix)
+echo a'b'"c"d
+--- stdout
+abcd
+
+=== operators in quotes (posix)
+echo "it's" "a=b" "x>y" 'a;b|c&d'
+--- stdout
+it's a=b x>y a;b|c&d
+
+=== escaped characters outside quotes (posix)
+echo a\ \ b it\'s \$x \> \= \{ \"
+--- stdout
+a  b it's $x > = { "
+
+=== escaped double quote in double quotes (posix, broken #3)
+echo "say \"hi\""
+--- stdout
+say "hi"
+
+=== escaped dollar and backslash in double quotes (posix, broken #3)
+printf '%s\n' "\$x \\ \`"
+--- stdout
+$x \ `
+
+=== other backslashes in double quotes are kept (posix, broken #3)
+printf '%s\n' "a\nb \d \065"
+--- stdout
+a\nb \d \065
+
+=== line continuation in double quotes (posix, broken #3)
+echo "a\
+b"
+--- stdout
+ab
+
+=== newline in double quotes (posix)
+echo "a
+b"
+--- stdout
+a
+b
+
+=== empty string arguments (posix)
+printf '[%s]' "" a ''
+--- stdout
+[][a][]

@@ -1,0 +1,115 @@
+=== output to file (posix)
+echo a >f
+echo b > f
+cat f
+--- stdout
+b
+
+=== append to file (posix)
+echo a >>f
+echo b >>f
+cat f
+--- stdout
+a
+b
+
+=== input from file (posix)
+echo a >f
+cat <f
+--- stdout
+a
+
+=== without spaces (posix)
+echo a>f
+echo "b">>f
+cat<f
+--- stdout
+a
+b
+
+=== before the command (posix)
+>f echo a
+cat f
+--- stdout
+a
+
+=== digit before redirect (posix)
+echo 2 >f
+echo a2>>f
+cat f
+--- stdout
+2
+a2
+
+=== stderr to file (posix)
+sh -c 'echo out; echo err >&2' 2>f
+echo --
+cat f
+--- stdout
+out
+--
+err
+
+=== append stderr to file (posix, broken #3)
+sh -c 'echo out; echo a >&2' 2>>f
+sh -c 'echo b >&2' 2>>f
+echo --
+cat f
+--- stdout
+out
+--
+a
+b
+
+=== append with explicit stdout (posix)
+echo a 1>>f
+cat f
+--- stdout
+a
+
+=== stderr to stdout (posix)
+sh -c 'echo err >&2' 2>&1
+--- stdout
+err
+
+=== stderr to stdout then stdout to file (posix)
+sh -c 'echo out; echo err >&2' 2>&1 >f
+echo --
+cat f
+--- stdout
+err
+--
+out
+
+=== stdout to file then stderr to stdout (posix)
+sh -c 'echo out; echo err >&2' >f 2>&1
+echo --
+cat f
+--- stdout
+--
+out
+err
+
+=== missing input file (posix, broken #3)
+cat <nosuchfile || echo failed
+--- stdout
+failed
+--- stderr ~nosuchfile.*no such file
+
+=== relative to the current directory (posix, broken #3)
+mkdir d
+cd d
+echo a >f
+cat <f
+cd ..
+cat d/f
+--- stdout
+a
+a
+
+=== redirect with several commands running (posix, broken #3)
+{ echo a; echo b; } >f 2>&1
+cat f
+--- stdout
+a
+b

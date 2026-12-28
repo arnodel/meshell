@@ -1,0 +1,86 @@
+=== if (posix)
+if true; then echo a; fi
+if false; then echo b; fi
+echo end
+--- stdout
+a
+end
+
+=== if else (posix)
+if true; then echo a; else echo b; fi
+if false; then echo c; else echo d; fi
+--- stdout
+a
+d
+
+=== elif (posix)
+if false; then echo a; elif true; then echo b; fi
+--- stdout
+b
+
+=== elif and else (posix, broken #3)
+if false; then echo a; elif true; then echo b; else echo c; fi
+if false; then echo a; elif false; then echo b; else echo c; fi
+--- stdout
+b
+c
+
+=== several elifs (posix, broken #3)
+if false; then echo a; elif true; then echo b; elif true; then echo c; else echo d; fi
+if false; then echo a; elif false; then echo b; elif true; then echo c; else echo d; fi
+--- stdout
+b
+c
+
+=== nested if (posix)
+if true; then
+  echo a
+  if false; then echo b; else echo c; fi
+fi
+--- stdout
+a
+c
+
+=== if over several lines (posix)
+if false
+then
+  echo a
+else
+  echo b
+fi
+--- stdout
+b
+
+=== if condition is a list (posix)
+if false; true; then echo a; fi
+if true && false; then echo b; fi
+--- stdout
+a
+
+=== if condition not found (posix, broken #3)
+if nosuchcommand; then echo a; else echo b; fi
+--- stdout
+b
+--- stderr ~nosuchcommand.*not found
+
+=== while false (posix)
+while false; do echo a; done
+echo end
+--- stdout
+end
+
+=== while over several lines (posix)
+while [ ! -e f ]
+do
+  echo a
+  touch f
+done
+--- stdout
+a
+
+=== exit in while (posix, broken #3)
+while true; do echo a; exit 2; done
+echo b
+--- stdout
+a
+--- exit 2

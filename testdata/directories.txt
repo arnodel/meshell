@@ -1,0 +1,61 @@
+=== glob (posix)
+touch a1 a2 b1
+echo a* *1 "a*" 'a*' c*
+--- stdout
+a1 a2 a1 b1 a* a* c*
+
+=== glob in a subdirectory (posix)
+mkdir d
+touch d/a d/b
+echo d/*
+--- stdout
+d/a d/b
+
+=== glob after cd (posix, broken #3)
+mkdir d e
+touch d/a d/b e/c
+cd d
+echo * ../e/*
+--- stdout
+a b ../e/c
+
+=== glob in directory with special characters (posix, broken #3)
+mkdir 'x[1]'
+cd 'x[1]'
+touch a b
+echo *
+--- stdout
+a b
+
+=== absolute glob (posix)
+echo /bin/s[h]
+--- stdout
+/bin/sh
+
+=== cd (posix)
+mkdir d
+cd d
+touch f
+ls
+cd ..
+ls
+--- stdout
+f
+d
+
+=== cd to a missing directory (posix, broken #3)
+cd nosuchdir || echo failed
+--- stdout
+failed
+--- stderr ~nosuchdir.*no such file
+
+=== run a command relative to the current directory (posix)
+mkdir d
+printf '#!/bin/sh\necho hello\n' >d/script
+chmod +x d/script
+d/script
+cd d
+./script
+--- stdout
+hello
+hello

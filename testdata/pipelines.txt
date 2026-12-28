@@ -1,0 +1,92 @@
+=== pipeline (posix)
+echo hello | tr a-z A-Z
+--- stdout
+HELLO
+
+=== longer pipeline (posix)
+printf 'b\na\nb\n' | sort | uniq | cat
+--- stdout
+a
+b
+
+=== without spaces (posix)
+echo a|cat|cat
+--- stdout
+a
+
+=== group on the left (posix, broken #3)
+{ echo a; sleep 0.1; echo b; echo c; } | cat
+--- stdout
+a
+b
+c
+
+=== group on the right (posix)
+echo a | { cat; echo b; }
+--- stdout
+a
+b
+
+=== subshell on the left (posix, broken #3)
+(echo a; sleep 0.1; echo b) | cat
+--- stdout
+a
+b
+
+=== if on the left (posix, broken #3)
+if true; then echo a; sleep 0.1; echo b; fi | cat
+--- stdout
+a
+b
+
+=== function on the left (broken #3)
+function f() { echo $1; echo b; }
+f a | cat
+--- stdout
+a
+b
+
+=== functions on both sides (broken #3)
+function f() { echo $1; echo $1; }
+function g() { cat; echo $1; }
+f a | g b
+--- stdout
+a
+a
+b
+
+=== right side finishes first (posix)
+yes | head -n 1
+--- stdout
+y
+
+=== stages do not change the shell (posix, broken #3)
+a=1
+{ a=2; cd /; } | { a=3; cat; }
+echo $a
+[ "$(pwd)" = / ] || echo same dir
+--- stdout
+1
+same dir
+
+=== exit in a stage (posix, broken #3)
+{ echo a; exit 1; echo b; } | cat
+echo end
+--- stdout
+a
+end
+
+=== command not found on the left (posix, broken #3)
+nosuchcommand | echo a
+echo $?
+--- stdout
+a
+0
+--- stderr ~nosuchcommand.*not found
+
+=== command not found on the right (posix, broken #3)
+echo a | nosuchcommand
+echo $?
+--- stdout
+127
+--- stderr ~nosuchcommand.*not found

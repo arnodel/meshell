@@ -1,0 +1,140 @@
+=== simple command (posix)
+echo hello
+--- stdout
+hello
+
+=== spaces around arguments (posix)
+  echo a   b	c  
+--- stdout
+a b c
+
+=== empty script (posix)
+
+=== blank lines (posix)
+
+
+echo blank
+
+
+echo lines
+
+--- stdout
+blank
+lines
+
+=== semicolons (posix)
+echo a;echo b ; echo c;
+--- stdout
+a
+b
+c
+
+=== line continuation (posix)
+echo a \
+  b
+--- stdout
+a b
+
+=== and list (posix)
+true && echo yes
+false && echo no
+echo end
+--- stdout
+yes
+end
+
+=== or list (posix)
+true || echo no
+false || echo yes
+--- stdout
+yes
+
+=== and or list (posix)
+true && echo a || echo b
+false && echo c || echo d
+--- stdout
+a
+d
+
+=== list over several lines (posix)
+echo a &&
+  echo b |
+  cat
+--- stdout
+a
+b
+
+=== group (posix)
+{ echo a; echo b; }
+--- stdout
+a
+b
+
+=== group without spaces
+{echo a; echo b}
+--- stdout
+a
+b
+
+=== background command (posix)
+echo a >f &
+sleep 0.3
+cat f
+--- stdout
+a
+
+=== words starting with a keyword (posix)
+echo done-ish iffy if-x dodo
+--- stdout
+done-ish iffy if-x dodo
+
+=== arguments with equal signs (posix)
+echo a=b --foo=bar x==y =z =
+--- stdout
+a=b --foo=bar x==y =z =
+
+=== command not found (posix, broken #3)
+nosuchcommand
+--- stderr ~nosuchcommand.*not found
+--- exit 127
+
+=== command not found in or list (posix, broken #3)
+nosuchcommand || echo ouch
+--- stdout
+ouch
+--- stderr ~nosuchcommand.*not found
+
+=== command not found does not stop the script (posix, broken #3)
+nosuchcommand
+echo after
+--- stdout
+after
+--- stderr ~nosuchcommand.*not found
+
+=== command not executable (posix, broken #3)
+echo hello >file
+./file
+echo $?
+--- stdout
+126
+--- stderr ~file.*permission denied
+
+=== syntax error: unexpected closing brace
+}
+--- stderr ~Ln 1, Col 1
+--- exit 1
+
+=== syntax error: incomplete if
+if true; then echo a
+--- stderr ~EOF
+--- exit 1
+
+=== syntax error: unclosed double quote
+echo "abc
+--- stderr ~EOF
+--- exit 1
+
+=== syntax error: unclosed single quote
+echo 'abc
+--- stderr ~Ln 1, Col 6
+--- exit 1

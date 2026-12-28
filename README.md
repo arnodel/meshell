@@ -14,6 +14,12 @@ Not sure you want to do that :) Anyway:
 
 `$ meshell script.sh` runs a shell script.  You can also do `$ meshell <script.sh`.
 
+## Testing
+
+`$ go test` runs the scripts in [testdata/](./testdata/) (the format is explained in
+[script_test.go](./script_test.go)).  Add `-posix` to also check the tests marked
+`posix` with `sh`.
+
 ## Features
 - [x] `cd` builtin
 - [x] `exit` builtin
